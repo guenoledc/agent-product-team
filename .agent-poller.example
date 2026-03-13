@@ -1,0 +1,46 @@
+# claude-agent-poller configuration
+# Copy this file to .agent-poller and fill in all values.
+# Add .agent-poller to your project's .gitignore.
+
+# GitHub repository in owner/repo format.
+# If omitted, auto-detected from .git/config remote.origin.url.
+# GH_REPO=owner/repo
+
+# How often to poll GitHub for new issues (milliseconds).
+POLL_INTERVAL_MS=120000
+
+# Maximum number of agent windows to run concurrently.
+MAX_CONCURRENT_AGENTS=2
+
+# Base directory for git worktrees (relative to project root, or absolute).
+WORKTREE_BASE_DIR=../project-worktrees
+
+# Hours to wait before retrying after a Claude rate limit is hit.
+COOLDOWN_HOURS=5
+
+# Hours before an agent is considered timed out and its issue is re-queued.
+AGENT_TIMEOUT_HOURS=8
+
+# Claude subscription usage threshold — no new agents spawned above this percentage.
+MAX_USAGE_PERCENT=80
+
+# How often to run `claude /usage` to refresh the capacity cache (milliseconds).
+USAGE_CHECK_INTERVAL_MS=1800000
+
+# Default Claude model used by all agents (required).
+DEFAULT_MODEL=claude-sonnet-4-6
+
+# Per-role model overrides (optional — fall back to DEFAULT_MODEL if unset).
+# Use a more capable model for the reviewer since incorrect merges are costly.
+MODEL_REVIEWER=claude-opus-4-6
+# MODEL_ORCHESTRATOR=claude-sonnet-4-6
+# MODEL_SECURITY=claude-sonnet-4-6
+# MODEL_IMPLEMENTER=claude-sonnet-4-6
+
+# Terminal to use for launching agent windows.
+# Set automatically by `claude-agent-poller-setup`.
+# Options: iterm2 | terminal.app | tmux | windows-terminal | headless
+# TERMINAL=iterm2
+
+# Optional: path to supplementary per-role .md files appended after built-in prompts.
+# AGENTS_DIR=./agents

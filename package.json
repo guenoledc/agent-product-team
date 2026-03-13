@@ -1,0 +1,13 @@
+{
+  "name": "claude-agent-poller",
+  "version": "1.0.0",
+  "description": "GitHub issue poller and Claude agent dispatcher. Runs agents in terminal windows for each open issue.",
+  "bin": {
+    "claude-agent-poller": "./bin/cli.js",
+    "claude-agent-poller-setup": "./bin/setup.js"
+  },
+  "main": "index.js",
+  "engines": {
+    "node": ">=18"
+  }
+}
