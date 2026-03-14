@@ -12,6 +12,7 @@ const readline = require('readline');
 
 const { detectRepo } = require('../lib/detect-repo');
 const { setupLabels } = require('../lib/setup-labels');
+const { getBackend } = require('../lib/backends');
 
 const CONFIG_FILE = path.join(process.cwd(), '.agent-poller');
 
@@ -91,8 +92,25 @@ async function main() {
 
   const rl = readline.createInterface({ input: process.stdin, output: process.stdout });
 
+  // 0. Select agent CLI backend
+  const existingConfig = readConfig();
+  const cliOptions = [
+    { key: 'claude', label: 'Claude Code CLI (claude)' },
+    { key: 'copilot', label: 'GitHub Copilot CLI (copilot)' }
+  ];
+  console.log('Agent CLI backend:');
+  cliOptions.forEach((o, i) => console.log(`  ${i + 1}) ${o.label}`));
+  const defaultCliIdx = existingConfig.AGENT_CLI === 'copilot' ? 1 : 0;
+  const cliAnswer = await ask(rl, `\nSelect agent CLI [1-${cliOptions.length}] (default: ${defaultCliIdx + 1}): `);
+  const chosenCli = cliOptions[Math.max(0, Math.min(cliOptions.length - 1, (parseInt(cliAnswer) || defaultCliIdx + 1) - 1))];
+  writeConfigKey('AGENT_CLI', chosenCli.key);
+  process.env.AGENT_CLI = chosenCli.key;
+  console.log(`  → AGENT_CLI=${chosenCli.key} written to .agent-poller`);
+
+  const backend = getBackend();
+
   // 1. Check system dependencies
-  console.log('Checking dependencies...');
+  console.log('\nChecking dependencies...');
 
   if (!commandExists('gh')) {
     console.error('\n✗ `gh` CLI not found. Install it from https://cli.github.com/ and run `gh auth login`.');
@@ -101,12 +119,12 @@ async function main() {
   }
   console.log('  ✓ gh CLI found');
 
-  if (!commandExists('claude')) {
-    console.error('\n✗ `claude` CLI not found. Install Claude Code: https://claude.ai/claude-code');
+  if (!commandExists(backend.binary)) {
+    console.error(`\n✗ \`${backend.binary}\` CLI not found. Install from: ${backend.installUrl}`);
     rl.close();
     process.exit(1);
   }
-  console.log('  ✓ claude CLI found');
+  console.log(`  ✓ ${backend.binary} CLI found`);
 
   // 2. Detect terminal options
   console.log('\nDetecting available terminals...');
@@ -136,7 +154,6 @@ async function main() {
   console.log('\nAvailable terminal options:');
   options.forEach((o, i) => console.log(`  ${i + 1}) ${o.label} [${o.key}]`));
 
-  const existingConfig = readConfig();
   const existingTerminal = existingConfig.TERMINAL;
   const defaultIdx = existingTerminal
     ? options.findIndex(o => o.key === existingTerminal)

@@ -4,6 +4,7 @@ const { spawn } = require('child_process');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
+const { getBackend } = require('./lib/backends');
 
 // Usage cache is stored in the project root alongside other runtime files.
 const USAGE_FILE = path.join(process.cwd(), 'usage-cache.json');
@@ -90,7 +91,14 @@ function parseUsage(raw) {
 
 // Runs `claude /usage` inside a managed PTY, captures output,
 // then parses the result and writes usage-cache.json.
+// Skipped automatically when the active backend has no usage command.
 function triggerUsageCheck(cb) {
+  const backend = getBackend();
+  if (!backend.supportsUsageCheck) {
+    if (typeof cb === 'function') cb();
+    return;
+  }
+
   const outputFile = path.join(os.tmpdir(), 'claude-usage-output.txt');
 
   const env = { ...process.env };

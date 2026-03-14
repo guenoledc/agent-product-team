@@ -1,7 +1,7 @@
 {
-  "name": "claude-agent-poller",
+  "name": "agent-poller",
   "version": "1.0.0",
-  "description": "GitHub issue poller and Claude agent dispatcher. Runs agents in terminal windows for each open issue.",
+  "description": "GitHub issue poller and AI agent dispatcher. Runs agents in terminal windows for each open issue.",
   "bin": {
     "claude-agent-poller": "./bin/cli.js",
     "claude-agent-poller-setup": "./bin/setup.js"

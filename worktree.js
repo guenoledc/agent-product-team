@@ -3,6 +3,7 @@
 const { execSync } = require('child_process');
 const fs = require('fs');
 const path = require('path');
+const { getBackend } = require('./lib/backends');
 
 // The project root is the directory from which the poller is run.
 const REPO_ROOT = process.cwd();
@@ -60,43 +61,10 @@ function writeFiles(worktreePath, { prompt, role, issueNumber }) {
   fs.writeFileSync(path.join(worktreePath, 'TASK.md'), prompt);
 
   // run.sh is executed inside the terminal window.
-  // It loads the .agent-poller config, then invokes claude with the task prompt via stdin.
+  // The backend generates the CLI-specific invocation script.
   const repoRootAbs = path.resolve(REPO_ROOT);
-  const runScript = [
-    '#!/bin/bash',
-    '# Do not use -e: we need to reach the status-file write even when claude exits non-zero.',
-    'set -uo pipefail',
-    '',
-    '# Load .agent-poller config from project root',
-    `[ -f "${repoRootAbs}/.agent-poller" ] && set -a && source "${repoRootAbs}/.agent-poller" && set +a`,
-    '',
-    '# Unset CLAUDECODE so the claude CLI does not refuse to start inside a parent session.',
-    'unset CLAUDECODE',
-    '',
-    `echo "[Agent: ${role} / issue #${issueNumber}] Started at $(date)"`,
-    `cd "${worktreePath}"`,
-    '',
-    '# Resolve model: role-specific override takes precedence over DEFAULT_MODEL.',
-    `MODEL="\${MODEL_${role.toUpperCase()}:-\$DEFAULT_MODEL}"`,
-    '# Run claude, tee output to terminal AND a log file for rate-limit detection.',
-    "claude -p --model \"$MODEL\" --allowedTools 'Bash(git:*),Bash(gh:*),Read,Write,Edit,Glob,Grep' < TASK.md 2>&1 | tee .agent-output",
-    '# PIPESTATUS[0] is claude exit code; PIPESTATUS[1] is tee (always 0).',
-    'CLAUDE_EXIT=${PIPESTATUS[0]}',
-    '',
-    '# Detect rate limit by scanning output for known Claude CLI messages.',
-    'if grep -qiE "rate.?limit|usage.?limit|too many requests|over.?capacity|claude\\.ai/upgrade|quota exceeded|exceeded your usage" .agent-output; then',
-    '  echo "rate-limited" > .agent-status',
-    `  echo "[Agent: ${role} / issue #${issueNumber}] Rate limited at $(date)"`,
-    'elif [ "$CLAUDE_EXIT" -eq 0 ]; then',
-    '  echo "completed" > .agent-status',
-    `  echo "[Agent: ${role} / issue #${issueNumber}] Completed at $(date)"`,
-    '  # Window closes automatically because the session was started with "exec bash run.sh".',
-    'else',
-    '  echo "error:$CLAUDE_EXIT" > .agent-status',
-    `  echo "[Agent: ${role} / issue #${issueNumber}] Exited with error $CLAUDE_EXIT at $(date)"`,
-    '  # Leave window open on error so output can be inspected.',
-    'fi'
-  ].join('\n');
+  const backend = getBackend();
+  const runScript = backend.buildRunScript({ worktreePath, repoRootAbs, role, issueNumber });
 
   const runPath = path.join(worktreePath, 'run.sh');
   fs.writeFileSync(runPath, runScript);

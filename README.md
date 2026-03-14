@@ -1,6 +1,6 @@
 # claude-agent-poller
 
-A GitHub issue poller that dispatches Claude CLI agents in terminal windows. Each open issue is routed to a specialised agent (orchestrator, security advisor, implementer, or reviewer) based on its labels.
+A GitHub issue poller that dispatches AI coding agents in terminal windows. Each open issue is routed to a specialised agent (orchestrator, security advisor, implementer, or reviewer) based on its labels. Supports **Claude CLI** and **GitHub Copilot CLI** as agent backends.
 
 ## Install
 
@@ -24,7 +24,7 @@ npx claude-agent-poller
 
 Every `POLL_INTERVAL_MS` milliseconds the poller:
 
-1. Checks Claude subscription usage — skips spawning new agents if over threshold.
+1. Checks agent CLI subscription usage — skips spawning new agents if over threshold (Claude backend only).
 2. Cleans up finished or timed-out agents.
 3. Closes orchestrated epics whose sub-tasks are all done.
 4. Auto-unblocks issues whose GitHub blocking relationships are resolved.
@@ -76,11 +76,12 @@ Copy `.agent-poller.example` to `.agent-poller` and fill in values. Add `.agent-
 
 | Variable | Description |
 |---|---|
+| `AGENT_CLI` | Agent backend: `claude` or `copilot` |
 | `POLL_INTERVAL_MS` | Polling interval in milliseconds |
 | `MAX_CONCURRENT_AGENTS` | Maximum agent windows open at once |
 | `WORKTREE_BASE_DIR` | Directory for git worktrees (absolute or relative to project root) |
-| `COOLDOWN_HOURS` | Hours to pause after a Claude rate limit is hit |
-| `DEFAULT_MODEL` | Claude model used by all agents (e.g. `claude-sonnet-4-6`) |
+| `COOLDOWN_HOURS` | Hours to pause after a rate limit is hit |
+| `DEFAULT_MODEL` | Model used by all agents (e.g. `claude-sonnet-4-6` for Claude, `gpt-4.1` for Copilot) |
 
 ### Optional variables
 
@@ -90,8 +91,8 @@ Copy `.agent-poller.example` to `.agent-poller` and fill in values. Add `.agent-
 | `TERMINAL` | auto-detect | Terminal backend: `iterm2`, `terminal.app`, `tmux`, `windows-terminal`, `headless` |
 | `AGENTS_DIR` | _(unset)_ | Path to supplementary per-role `.md` files |
 | `AGENT_TIMEOUT_HOURS` | `8` | Hours before an unresponsive agent is timed out |
-| `MAX_USAGE_PERCENT` | `80` | Usage threshold above which no new agents are spawned |
-| `USAGE_CHECK_INTERVAL_MS` | `1800000` | How often to refresh the subscription usage cache |
+| `MAX_USAGE_PERCENT` | `80` | Usage threshold above which no new agents are spawned (Claude backend only) |
+| `USAGE_CHECK_INTERVAL_MS` | `1800000` | How often to refresh the subscription usage cache (Claude backend only) |
 | `MODEL_REVIEWER` | `DEFAULT_MODEL` | Model override for the reviewer role |
 | `MODEL_ORCHESTRATOR` | `DEFAULT_MODEL` | Model override for the orchestrator role |
 | `MODEL_SECURITY` | `DEFAULT_MODEL` | Model override for the security advisor role |
@@ -101,7 +102,9 @@ Copy `.agent-poller.example` to `.agent-poller` and fill in values. Add `.agent-
 
 - Node.js >= 18
 - [`gh` CLI](https://cli.github.com/) installed and authenticated
-- [`claude` CLI](https://claude.ai/claude-code) installed and authenticated
+- One of the following agent CLIs:
+  - [`claude` CLI](https://claude.ai/claude-code) installed and authenticated — set `AGENT_CLI=claude`
+  - [`copilot` CLI](https://gh.io/copilot-cli) installed and authenticated — set `AGENT_CLI=copilot`
 
 ## Runtime Files
 
@@ -123,6 +126,10 @@ claude-agent-poller/
 │   ├── cli.js              # `claude-agent-poller` entry point
 │   └── setup.js            # `claude-agent-poller-setup` entry point
 ├── lib/
+│   ├── backends/
+│   │   ├── index.js          # Backend factory (returns claude or copilot)
+│   │   ├── claude.js         # Claude CLI backend
+│   │   └── copilot.js        # Copilot CLI backend
 │   ├── detect-repo.js      # Auto-detect GH_REPO from .git/config
 │   └── setup-labels.js     # Create required GitHub labels
 ├── agents/                 # Built-in generic agent prompts
@@ -135,5 +142,5 @@ claude-agent-poller/
 ├── worktree.js             # Git worktree management
 ├── terminal.js             # Terminal window launcher
 ├── state.js                # Runtime state persistence
-└── usage.js                # Claude subscription usage tracking
+└── usage.js                # Subscription usage tracking (Claude backend)
 ```
