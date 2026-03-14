@@ -1,23 +1,23 @@
-# claude-agent-poller
+# agent-product-team
 
 A GitHub issue poller that dispatches AI coding agents in terminal windows. Each open issue is routed to a specialised agent (orchestrator, security advisor, implementer, or reviewer) based on its labels. Supports **Claude CLI** and **GitHub Copilot CLI** as agent backends.
 
 ## Install
 
 ```bash
-npm install https://github.com/your-org/claude-agent-poller
+npm install https://github.com/guenoledc/agent-product-team
 ```
 
 ## Quick Start
 
 ```bash
-# 1. Run setup (checks dependencies, detects terminal, creates GitHub labels, writes .agent-poller)
-npx claude-agent-poller-setup
+# 1. Run setup (checks dependencies, detects terminal, creates GitHub labels, writes .apteam)
+npx apteam-setup
 
-# 2. Edit .agent-poller to fill in any remaining required variables
+# 2. Edit .apteam to fill in any remaining required variables
 
 # 3. Start the poller
-npx claude-agent-poller
+npx apteam
 ```
 
 ## How It Works
@@ -56,7 +56,7 @@ The poller reads `CLAUDE.md` from the project root (if present) and prepends it 
 
 ### Supplementary Agent Prompts
 
-If you need to add workflow instructions beyond `CLAUDE.md`, set `AGENTS_DIR` in `.agent-poller` to a folder containing per-role `.md` files. These are **appended** after the built-in prompts — they do not replace them.
+If you need to add workflow instructions beyond `CLAUDE.md`, set `AGENTS_DIR` in `.apteam` to a folder containing per-role `.md` files. These are **appended** after the built-in prompts — they do not replace them.
 
 ```
 your-project/
@@ -70,7 +70,7 @@ AGENTS_DIR=./agents
 
 ## Configuration
 
-Copy `.agent-poller.example` to `.agent-poller` and fill in values. Add `.agent-poller` to your `.gitignore`.
+Copy `.apteam.example` to `.apteam` and fill in values. Add `.apteam` to your `.gitignore`.
 
 ### Required variables
 
@@ -121,10 +121,10 @@ All three should be added to `.gitignore`.
 ## File Structure
 
 ```
-claude-agent-poller/
+agent-product-team/
 ├── bin/
-│   ├── cli.js              # `claude-agent-poller` entry point
-│   └── setup.js            # `claude-agent-poller-setup` entry point
+│   ├── cli.js              # `apteam` entry point
+│   └── setup.js            # `apteam-setup` entry point
 ├── lib/
 │   ├── backends/
 │   │   ├── index.js          # Backend factory (returns claude or copilot)

@@ -2,7 +2,7 @@
 'use strict';
 
 // Interactive setup: checks dependencies, detects terminal, auto-detects repo,
-// writes .agent-poller config, and creates required GitHub labels.
+// writes .apteam config, and creates required GitHub labels.
 
 const { execSync } = require('child_process');
 const fs = require('fs');
@@ -14,7 +14,7 @@ const { detectRepo } = require('../lib/detect-repo');
 const { setupLabels } = require('../lib/setup-labels');
 const { getBackend } = require('../lib/backends');
 
-const CONFIG_FILE = path.join(process.cwd(), '.agent-poller');
+const CONFIG_FILE = path.join(process.cwd(), '.apteam');
 
 // --- Helpers -----------------------------------------------------------------
 
@@ -61,7 +61,7 @@ function iterm2Available() {
   );
 }
 
-// Reads the existing .agent-poller file into a key→value map.
+// Reads the existing .apteam file into a key→value map.
 function readConfig() {
   if (!fs.existsSync(CONFIG_FILE)) return {};
   const map = {};
@@ -72,7 +72,7 @@ function readConfig() {
   return map;
 }
 
-// Appends or updates a key in .agent-poller.
+// Appends or updates a key in .apteam.
 function writeConfigKey(key, value) {
   let content = fs.existsSync(CONFIG_FILE) ? fs.readFileSync(CONFIG_FILE, 'utf8') : '';
   const re = new RegExp(`^${key}=.*$`, 'm');
@@ -88,7 +88,7 @@ function writeConfigKey(key, value) {
 // --- Main --------------------------------------------------------------------
 
 async function main() {
-  console.log('\n=== claude-agent-poller setup ===\n');
+  console.log('\n=== agent-product-team setup ===\n');
 
   const rl = readline.createInterface({ input: process.stdin, output: process.stdout });
 
@@ -105,7 +105,7 @@ async function main() {
   const chosenCli = cliOptions[Math.max(0, Math.min(cliOptions.length - 1, (parseInt(cliAnswer) || defaultCliIdx + 1) - 1))];
   writeConfigKey('AGENT_CLI', chosenCli.key);
   process.env.AGENT_CLI = chosenCli.key;
-  console.log(`  → AGENT_CLI=${chosenCli.key} written to .agent-poller`);
+  console.log(`  → AGENT_CLI=${chosenCli.key} written to .apteam`);
 
   const backend = getBackend();
 
@@ -162,7 +162,7 @@ async function main() {
   const answer = await ask(rl, `\nSelect terminal [1-${options.length}] (default: ${defaultIdx + 1}): `);
   const chosen = options[Math.max(0, Math.min(options.length - 1, (parseInt(answer) || defaultIdx + 1) - 1))];
   writeConfigKey('TERMINAL', chosen.key);
-  console.log(`  → TERMINAL=${chosen.key} written to .agent-poller`);
+  console.log(`  → TERMINAL=${chosen.key} written to .apteam`);
 
   // 3. Detect or confirm GH_REPO
   console.log('\nDetecting GitHub repository...');
@@ -178,7 +178,7 @@ async function main() {
   }
 
   writeConfigKey('GH_REPO', repo);
-  console.log(`  → GH_REPO=${repo} written to .agent-poller`);
+  console.log(`  → GH_REPO=${repo} written to .apteam`);
 
   // 4. Create GitHub labels
   console.log(`\nCreating required GitHub labels in ${repo}...`);
@@ -193,9 +193,9 @@ async function main() {
   console.log('\n=== Setup complete ===');
   console.log(`Config written to: ${CONFIG_FILE}`);
   console.log('Next steps:');
-  console.log('  1. Edit .agent-poller to set POLL_INTERVAL_MS, MAX_CONCURRENT_AGENTS, WORKTREE_BASE_DIR, COOLDOWN_HOURS, DEFAULT_MODEL');
+  console.log('  1. Edit .apteam to set POLL_INTERVAL_MS, MAX_CONCURRENT_AGENTS, WORKTREE_BASE_DIR, COOLDOWN_HOURS, DEFAULT_MODEL');
   console.log('  2. Ensure CLAUDE.md exists at the project root with project context');
-  console.log('  3. Run: npx claude-agent-poller\n');
+  console.log('  3. Run: npx apteam\n');
 
   if (failed.length) process.exit(1);
 }

@@ -4,8 +4,8 @@ const { execSync } = require('child_process');
 const fs = require('fs');
 const path = require('path');
 
-// --- Load .agent-poller from cwd (before requiring other modules) ---
-const configPath = path.join(process.cwd(), '.agent-poller');
+// --- Load .apteam config from cwd (before requiring other modules) ---
+const configPath = path.join(process.cwd(), '.apteam');
 if (fs.existsSync(configPath)) {
   fs.readFileSync(configPath, 'utf8').split('\n').forEach(line => {
     const m = line.match(/^([A-Z_][A-Z0-9_]*)=(.*)$/);
@@ -57,7 +57,7 @@ const REQUIRED_VARS = [
 const missing = REQUIRED_VARS.filter(k => !process.env[k]);
 if (missing.length) {
   console.error(`[poller] ERROR: Missing required environment variables: ${missing.join(', ')}`);
-  console.error('[poller] Run `claude-agent-poller-setup` to create .agent-poller, or set variables manually.');
+  console.error('[poller] Run `apteam-setup` to create .apteam, or set variables manually.');
   process.exit(1);
 }
 
@@ -66,7 +66,7 @@ const { getMissingLabels } = require('./lib/setup-labels');
 const missingLabels = getMissingLabels(process.env.GH_REPO);
 if (missingLabels.length) {
   console.error(`[poller] ERROR: Required GitHub labels are missing in ${process.env.GH_REPO}: ${missingLabels.join(', ')}`);
-  console.error('[poller] Run `claude-agent-poller-setup` to create them.');
+  console.error('[poller] Run `apteam-setup` to create them.');
   process.exit(1);
 }
 

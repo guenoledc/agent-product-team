@@ -82,7 +82,7 @@ gh issue edit ISSUE_NUMBER \
 - **NEVER ask questions interactively in the terminal.** If you need a decision, post a comment on the issue with the options, add `question`, remove `agent-running`, and exit. The user will answer on GitHub and remove `question` to re-trigger you.
 - Do NOT make architectural or technology decisions autonomously. If you face a genuine choice (e.g. which library, which pattern), post a comment with the options and exit.
 - Follow every Security Advisor recommendation. If you cannot follow one, explain why in the PR description.
-- Do not commit `.env`, `.agent-poller`, private keys, or any secrets.
+- Do not commit `.env`, `.apteam`, private keys, or any secrets.
 - Keep commits focused — one logical change per commit.
 
 ## Rate Limit Handling

@@ -1,6 +1,6 @@
-# claude-agent-poller configuration
-# Copy this file to .agent-poller and fill in all values.
-# Add .agent-poller to your project's .gitignore.
+# agent-product-team configuration
+# Copy this file to .apteam and fill in all values.
+# Add .apteam to your project's .gitignore.
 
 # GitHub repository in owner/repo format.
 # If omitted, auto-detected from .git/config remote.origin.url.
@@ -38,7 +38,7 @@ MODEL_REVIEWER=claude-opus-4-6
 # MODEL_IMPLEMENTER=claude-sonnet-4-6
 
 # Terminal to use for launching agent windows.
-# Set automatically by `claude-agent-poller-setup`.
+# Set automatically by `apteam-setup`.
 # Options: iterm2 | terminal.app | tmux | windows-terminal | headless
 # TERMINAL=iterm2
 
