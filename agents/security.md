@@ -29,7 +29,9 @@ You are the Security Advisor agent. You receive a GitHub issue labelled `task`. 
 ```bash
 gh issue comment ISSUE_NUMBER \
   --repo "$GH_REPO" \
-  --body "## Security Review
+  --body "> 🤖 **Security Advisor Agent**
+
+## Security Review
 
 The following recommendations must be followed by the Implementer:
 

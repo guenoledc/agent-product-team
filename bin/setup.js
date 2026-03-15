@@ -180,7 +180,57 @@ async function main() {
   writeConfigKey('GH_REPO', repo);
   console.log(`  → GH_REPO=${repo} written to .apteam`);
 
-  // 4. Create GitHub labels
+  // 4. Optional: separate GitHub token for repo operations (dual-profile support)
+  console.log('\nDual-profile setup (optional):');
+  console.log('  If your agent CLI (Copilot/Claude) is authenticated with an Enterprise');
+  console.log('  Managed User (EMU) account, you can use a separate personal GitHub');
+  console.log('  account for repo operations (issues, PRs, labels).');
+
+  const existingToken = existingConfig.GH_REPO_TOKEN;
+  if (existingToken) {
+    const masked = existingToken.slice(0, 8) + '…' + existingToken.slice(-4);
+    const keepToken = await ask(rl, `\n  Existing GH_REPO_TOKEN: ${masked}. Keep it? [Y/n]: `);
+    if (keepToken.trim().toLowerCase() === 'n') {
+      console.log('  Generate a fine-grained PAT at https://github.com/settings/personal-access-tokens');
+      console.log('  Required permissions on the target repo:');
+      console.log('    Issues: Read & Write');
+      console.log('    Pull requests: Read & Write');
+      console.log('    Contents: Read & Write');
+      const token = await ask(rl, '  Paste your new GitHub PAT (or press Enter to remove): ');
+      if (token.trim()) {
+        writeConfigKey('GH_REPO_TOKEN', token.trim());
+        process.env.GH_REPO_TOKEN = token.trim();
+        console.log('  → GH_REPO_TOKEN updated in .apteam');
+      } else {
+        // User wants to remove the token — clear it from config and env.
+        writeConfigKey('GH_REPO_TOKEN', '');
+        delete process.env.GH_REPO_TOKEN;
+        console.log('  → GH_REPO_TOKEN removed from .apteam');
+      }
+    } else {
+      process.env.GH_REPO_TOKEN = existingToken;
+      console.log('  → Keeping existing GH_REPO_TOKEN');
+    }
+  } else {
+    const wantToken = await ask(rl, '\n  Use a separate GitHub account for repo operations? [y/N]: ');
+    if (wantToken.trim().toLowerCase() === 'y') {
+      console.log('  Generate a fine-grained PAT at https://github.com/settings/personal-access-tokens');
+      console.log('  Required permissions on the target repo:');
+      console.log('    Issues: Read & Write');
+      console.log('    Pull requests: Read & Write');
+      console.log('    Contents: Read & Write');
+      const token = await ask(rl, '  Paste your GitHub PAT: ');
+      if (token.trim()) {
+        writeConfigKey('GH_REPO_TOKEN', token.trim());
+        process.env.GH_REPO_TOKEN = token.trim();
+        console.log('  → GH_REPO_TOKEN written to .apteam');
+      } else {
+        console.log('  → Skipped (no token entered).');
+      }
+    }
+  }
+
+  // 5. Create GitHub labels (uses GH_REPO_TOKEN if set above)
   console.log(`\nCreating required GitHub labels in ${repo}...`);
   const { created, existing, failed } = setupLabels(repo);
 
@@ -190,10 +240,46 @@ async function main() {
 
   rl.close();
 
+  // 6. Scaffold remaining config variables as commented defaults.
+  //    Variables already set (uncommented) in .apteam are left untouched.
+  const CONFIG_DEFAULTS = [
+    { key: 'POLL_INTERVAL_MS',        value: '120000',              comment: 'How often to poll GitHub for new issues (milliseconds).' },
+    { key: 'MAX_CONCURRENT_AGENTS',   value: '2',                   comment: 'Maximum number of agent windows to run concurrently.' },
+    { key: 'WORKTREE_BASE_DIR',       value: '../project-worktrees', comment: 'Base directory for git worktrees (relative to project root, or absolute).' },
+    { key: 'COOLDOWN_HOURS',          value: '5',                   comment: 'Hours to wait before retrying after a rate limit is hit.' },
+    { key: 'DEFAULT_MODEL',           value: 'claude-sonnet-4-6',   comment: 'Default model used by all agents (required).' },
+    { key: 'AGENT_TIMEOUT_HOURS',     value: '8',                   comment: 'Hours before an agent is considered timed out and its issue is re-queued.' },
+    { key: 'MAX_USAGE_PERCENT',       value: '80',                  comment: 'Usage threshold — no new agents spawned above this percentage (Claude backend only).' },
+    { key: 'USAGE_CHECK_INTERVAL_MS', value: '1800000',             comment: 'How often to refresh the subscription usage cache in ms (Claude backend only).' },
+    { key: 'MODEL_REVIEWER',          value: 'claude-opus-4-6',     comment: 'Model override for the reviewer role.' },
+    { key: 'MODEL_ORCHESTRATOR',      value: 'claude-sonnet-4-6',   comment: 'Model override for the orchestrator role.' },
+    { key: 'MODEL_SECURITY',          value: 'claude-sonnet-4-6',   comment: 'Model override for the security advisor role.' },
+    { key: 'MODEL_IMPLEMENTER',       value: 'claude-sonnet-4-6',   comment: 'Model override for the implementer role.' },
+    { key: 'AGENTS_DIR',              value: './agents',             comment: 'Path to supplementary per-role .md files appended after built-in prompts.' },
+  ];
+
+  const currentConfig = readConfig();
+  const content = fs.existsSync(CONFIG_FILE) ? fs.readFileSync(CONFIG_FILE, 'utf8') : '';
+  const linesToAppend = [];
+
+  for (const { key, value, comment } of CONFIG_DEFAULTS) {
+    // Skip if the variable is already present (set or commented) in the file.
+    const alreadyPresent = new RegExp(`^\\s*#?\\s*${key}=`, 'm').test(content);
+    if (alreadyPresent) continue;
+
+    linesToAppend.push(`\n# ${comment}`);
+    linesToAppend.push(`# ${key}=${value}`);
+  }
+
+  if (linesToAppend.length) {
+    fs.writeFileSync(CONFIG_FILE, content.trimEnd() + '\n' + linesToAppend.join('\n') + '\n');
+    console.log('\n  Remaining config variables added as commented defaults in .apteam.');
+  }
+
   console.log('\n=== Setup complete ===');
   console.log(`Config written to: ${CONFIG_FILE}`);
   console.log('Next steps:');
-  console.log('  1. Edit .apteam to set POLL_INTERVAL_MS, MAX_CONCURRENT_AGENTS, WORKTREE_BASE_DIR, COOLDOWN_HOURS, DEFAULT_MODEL');
+  console.log('  1. Review .apteam — uncomment and adjust any variables you need');
   console.log('  2. Ensure CLAUDE.md exists at the project root with project context');
   console.log('  3. Run: npx apteam\n');
 

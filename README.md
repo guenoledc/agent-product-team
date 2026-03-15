@@ -40,7 +40,25 @@ Every `POLL_INTERVAL_MS` milliseconds the poller:
 | `epic` | Orchestrator |
 | `task` (no `security-reviewed`) | Security Advisor |
 | `task` + `security-reviewed` | Implementer |
+| `quick` | Implementer (skips orchestration and security review) |
 | `in-review` | Reviewer |
+
+### Label flows
+
+**Full flow** (new features, use `task` label):
+```
+[task] → Security Advisor → [security-reviewed] → Implementer → [in-review] → Reviewer → closed
+```
+
+**Quick flow** (bug fixes, refactors, use `quick` label):
+```
+[quick] → Implementer → [in-review] → Reviewer → closed
+```
+
+**Epic flow** (large features, use `epic` label):
+```
+[epic] → Orchestrator → creates [task] sub-issues → (full flow per sub-issue)
+```
 
 ### Control labels
 
@@ -97,6 +115,28 @@ Copy `.apteam.example` to `.apteam` and fill in values. Add `.apteam` to your `.
 | `MODEL_ORCHESTRATOR` | `DEFAULT_MODEL` | Model override for the orchestrator role |
 | `MODEL_SECURITY` | `DEFAULT_MODEL` | Model override for the security advisor role |
 | `MODEL_IMPLEMENTER` | `DEFAULT_MODEL` | Model override for the implementer role |
+| `GH_REPO_TOKEN` | _(unset)_ | GitHub PAT for a separate account used for repo operations (see [Dual-Profile Setup](#dual-profile-setup)) |
+
+## Dual-Profile Setup
+
+If your agent CLI (Copilot or Claude) is authenticated with a **GitHub Enterprise Managed User (EMU)** account that cannot access repos outside its enterprise, you can use a separate personal GitHub account for all repo operations (issues, PRs, labels, GraphQL).
+
+1. Create a [fine-grained Personal Access Token](https://github.com/settings/personal-access-tokens) on your personal GitHub account.
+2. Scope it to the target repository with these permissions:
+   - **Issues**: Read & Write
+   - **Pull requests**: Read & Write
+   - **Contents**: Read & Write
+3. Set `GH_REPO_TOKEN` in your `.apteam` file (or run `apteam-setup` and answer yes to the dual-profile prompt):
+   ```
+   GH_REPO_TOKEN=github_pat_xxxxxxxxxxxxxxxxxxxx
+   ```
+
+When `GH_REPO_TOKEN` is set:
+- All `gh` CLI commands in the **poller** use this token (via `GH_TOKEN` env injection).
+- All `gh` CLI commands in **agent scripts** (Copilot/Claude) use this token.
+- The **agent CLI itself** (Copilot or Claude) continues using its own authentication (EMU OAuth), unaffected.
+
+When `GH_REPO_TOKEN` is **not** set, everything works as before — `gh` uses its default authenticated session.
 
 ## Requirements
 
@@ -131,6 +171,7 @@ agent-product-team/
 │   │   ├── claude.js         # Claude CLI backend
 │   │   └── copilot.js        # Copilot CLI backend
 │   ├── detect-repo.js      # Auto-detect GH_REPO from .git/config
+│   ├── gh.js               # Centralized gh CLI wrapper with token injection
 │   └── setup-labels.js     # Create required GitHub labels
 ├── agents/                 # Built-in generic agent prompts
 │   ├── orchestrator.md

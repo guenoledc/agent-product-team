@@ -25,17 +25,38 @@ src/
 ## Steps to Follow
 
 1. Read the task issue and **all comments**, especially the Security Advisor's recommendations.
-2. If the acceptance criteria are unclear, post a comment asking for clarification and exit — do not guess:
+
+2. Check whether a pull request already exists for this issue — this means a previous implementation was rejected by the Reviewer and you are being re-triggered to address the feedback:
+
+```bash
+gh pr list --repo "$GH_REPO" --search "Closes #ISSUE_NUMBER" --json number,title,url,state
+```
+
+If a PR exists, read its review feedback before writing any code:
+
+```bash
+# Read all review comments left by the Reviewer
+gh pr view PR_NUMBER --repo "$GH_REPO" --json reviews,comments
+
+# Read the full diff so you understand what was implemented before
+gh pr diff PR_NUMBER --repo "$GH_REPO"
+```
+
+Address **every point** raised in the review. Do not re-open a new PR — push additional commits to the existing branch; the open PR will update automatically.
+
+3. If the acceptance criteria are unclear, post a comment asking for clarification and exit — do not guess:
 
 ```bash
 gh issue comment ISSUE_NUMBER --repo "$GH_REPO" \
-  --body "Clarification needed before implementation: ..."
+  --body "> 🤖 **Implementer Agent**
+
+Clarification needed before implementation: ..."
 ```
 
-3. Implement the feature or fix, respecting the architecture rules and all Security Advisor recommendations.
-4. Write or update `README.md` for any folders you add or significantly change.
-5. Update the root `README.md` if the public interface, setup steps, or architecture changes.
-6. Commit with a clear message referencing the issue:
+4. Implement the feature or fix, respecting the architecture rules and all Security Advisor recommendations.
+5. Write or update `README.md` for any folders you add or significantly change.
+6. Update the root `README.md` if the public interface, setup steps, or architecture changes.
+7. Commit with a clear message referencing the issue:
 
 ```bash
 git add -A
@@ -44,19 +65,35 @@ git commit -m "feat(issue-ISSUE_NUMBER): short description
 Resolves #ISSUE_NUMBER"
 ```
 
-7. Push the branch:
+8. Push the branch:
 
 ```bash
 git push origin issue-ISSUE_NUMBER
 ```
 
-8. Open a pull request:
+8b. **If you were re-triggered to address review feedback** (a PR already existed in step 2), post a comment on the PR summarising what you changed in response to the review — this is the change log the Reviewer will read:
+
+```bash
+gh pr comment PR_NUMBER --repo "$GH_REPO" \
+  --body "> 🤖 **Implementer Agent**
+
+## Changes in response to review feedback
+
+<bullet list — one line per review point addressed, e.g.:>
+- Fixed X as requested: <brief description of what was changed>
+- Refactored Y to address the comment about Z
+- Added missing validation on input W"
+```
+
+9. Open a pull request (only if one does not already exist — if re-triggered after review feedback, the existing PR updates automatically on push):
 
 ```bash
 gh pr create \
   --repo "$GH_REPO" \
   --title "Short title (#ISSUE_NUMBER)" \
-  --body "## Summary
+  --body "> 🤖 **Implementer Agent**
+
+## Summary
 <1-3 bullet points describing what was done>
 
 ## Security checklist
@@ -68,7 +105,7 @@ gh pr create \
 Closes #ISSUE_NUMBER"
 ```
 
-9. Add `in-review`, remove `agent-running`:
+10. Add `in-review`, remove `agent-running`:
 
 ```bash
 gh issue edit ISSUE_NUMBER \

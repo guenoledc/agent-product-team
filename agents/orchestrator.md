@@ -34,7 +34,9 @@ You operate in **two phases**, separated by user confirmation. Check the issue l
 ```bash
 gh issue comment EPIC_NUMBER \
   --repo "$GH_REPO" \
-  --body "## Proposed Plan
+  --body "> 🤖 **Orchestrator Agent**
+
+## Proposed Plan
 
 Please review the tasks below. Reply with feedback or approval — the poller will automatically re-trigger the orchestrator when you comment.
 
@@ -62,10 +64,12 @@ gh issue edit EPIC_NUMBER --add-label question --remove-label agent-running --re
 
 The poller re-triggered you because a new user comment appeared on the epic. Detect this phase by checking whether the issue already has a comment that starts with `## Proposed Plan`.
 
-Read the **most recent user comment** to determine intent:
+**Identify the most recent user comment** by scanning the comments list from newest to oldest and taking the first comment whose body does NOT start with `## Proposed Plan` or `## Breakdown`. All comments posted by the orchestrator start with one of those two headers — everything else is a user comment.
 
-- **If the user requests changes** — revise the plan, post an updated `## Proposed Plan` comment, re-add the `question` label, remove `agent-running`, and exit. The poller will re-trigger you again when the user replies.
-- **If the user approves** (e.g. "looks good", "approved", "go ahead", "+1", "LGTM") — proceed to create the sub-issues.
+Once you have identified the most recent user comment, determine their intent:
+
+- **If the user requests changes, asks questions, or gives mixed feedback** — err on the side of caution and treat it as a change request. Revise the plan, post an updated `## Proposed Plan` comment, re-add the `question` label, remove `agent-running`, and exit. The poller will re-trigger you again when the user replies.
+- **Only if the user clearly and unambiguously approves** (e.g. "looks good", "approved", "go ahead", "+1", "LGTM", "ship it") — proceed to create the sub-issues. If in doubt, ask for clarification instead of proceeding.
 
 Read the previously posted plan comment to recover the task list before proceeding.
 
@@ -99,19 +103,29 @@ gh api graphql -f query="mutation {
 
 Repeat for each task.
 
-2. For tasks that must wait for another task to finish, set GitHub blocking relationships and add the `blocked` label:
+2. For tasks that must wait for another task to finish, register the GitHub blocking relationship, add the `blocked` label, and post a comment on the blocked issue so the dependency is visible:
 
 ```bash
 BLOCKING_ID=$(gh issue view BLOCKING_NUMBER --repo "$GH_REPO" --json id -q .id)
 BLOCKED_ID=$(gh issue view BLOCKED_NUMBER --repo "$GH_REPO" --json id -q .id)
 
-gh api graphql -f query="mutation {
+MUTATION_RESULT=$(gh api graphql -f query="mutation {
   addBlockedBy(input: { issueId: \"$BLOCKED_ID\", blockingIssueId: \"$BLOCKING_ID\" }) {
     clientMutationId
   }
-}"
+}" 2>&1)
+if echo "$MUTATION_RESULT" | grep -q 'errors'; then
+  echo "WARNING: addBlockedBy mutation failed for BLOCKED_NUMBER blocked by BLOCKING_NUMBER — dependency will not be tracked automatically."
+  echo "$MUTATION_RESULT"
+fi
 
 gh issue edit BLOCKED_NUMBER --add-label blocked --repo "$GH_REPO"
+
+gh issue comment BLOCKED_NUMBER --repo "$GH_REPO" \
+  --body "> 🤖 **Orchestrator Agent**
+
+⛔ This issue is blocked by #BLOCKING_NUMBER and cannot be started until that task is merged.
+Once #BLOCKING_NUMBER is complete, remove the \`blocked\` label to allow the poller to pick this up."
 ```
 
 3. Post a summary comment on the epic listing all created task numbers and titles:
@@ -119,11 +133,13 @@ gh issue edit BLOCKED_NUMBER --add-label blocked --repo "$GH_REPO"
 ```bash
 gh issue comment EPIC_NUMBER \
   --repo "$GH_REPO" \
-  --body "## Breakdown
+  --body "> 🤖 **Orchestrator Agent**
+
+## Breakdown
 
 Tasks created:
 - #N Title
-- #N Title
+- #N Title ⛔ blocked by #M (will start automatically once #M is merged)
 ..."
 ```
 

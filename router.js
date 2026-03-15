@@ -20,6 +20,12 @@ const ROUTES = [
     match: (labels) => labels.includes('in-review')
   },
   {
+    // Quick issues (bugs, refactors) skip orchestration and security review.
+    // They go straight to the implementer, then to the reviewer via in-review.
+    role: 'implementer',
+    match: (labels) => labels.includes('quick') && !labels.includes('in-review')
+  },
+  {
     // Security review is required before implementation.
     role: 'security',
     match: (labels) => labels.includes('task') && !labels.includes('security-reviewed')
@@ -104,7 +110,9 @@ function buildPrompt(role, issue) {
   }
   parts.push('---');
   parts.push('');
-  parts.push('Begin working on this task now. Your working directory is already set to the correct worktree branch.');
+  parts.push('Interpret ok, implement, go ahead, etc as approval to proceed to the next step. If you need more information, ask for it in the issue comments and wait for a response before proceeding.');
+  parts.push('You must NEVER write application code yourself, only create tasks as instructed.');
+  parts.push('Begin orchestrating this epic now following the plan. Your working directory is already set to the correct worktree branch.');
 
   return parts.join('\n');
 }

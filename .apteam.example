@@ -44,3 +44,15 @@ MODEL_REVIEWER=claude-opus-4-6
 
 # Optional: path to supplementary per-role .md files appended after built-in prompts.
 # AGENTS_DIR=./agents
+
+# Optional: GitHub Personal Access Token for a separate account used for repo
+# operations (issues, PRs, labels). Useful when your agent CLI (Copilot/Claude)
+# authenticates with an Enterprise Managed User (EMU) account that cannot access
+# repos outside its enterprise. If set, all `gh` CLI commands will use this token
+# instead of the default `gh auth` session.
+# Generate a fine-grained PAT at https://github.com/settings/personal-access-tokens
+# with these permissions on the target repo:
+#   Issues: Read & Write
+#   Pull requests: Read & Write
+#   Contents: Read & Write
+# GH_REPO_TOKEN=ghp_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx

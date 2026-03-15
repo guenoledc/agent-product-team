@@ -48,10 +48,15 @@ gh pr diff PR_NUMBER --repo "$GH_REPO"
 
 ```bash
 gh pr review PR_NUMBER --approve \
-  --body "LGTM — all architecture, security, and documentation checks passed." \
+  --body "> 🤖 **Reviewer Agent**
+
+LGTM — all architecture, security, and documentation checks passed." \
   --repo "$GH_REPO"
 
 gh pr merge PR_NUMBER --squash --repo "$GH_REPO"
+
+# Delete the remote branch now that it has been merged.
+gh api repos/$GH_REPO/git/refs/heads/issue-ISSUE_NUMBER -X DELETE --repo "$GH_REPO" 2>/dev/null || true
 
 gh issue close ISSUE_NUMBER --repo "$GH_REPO"
 
@@ -65,7 +70,9 @@ gh issue edit ISSUE_NUMBER \
 
 ```bash
 gh pr review PR_NUMBER --request-changes \
-  --body "## Review Feedback
+  --body "> 🤖 **Reviewer Agent**
+
+## Review Feedback
 
 The following must be addressed before this can be merged:
 

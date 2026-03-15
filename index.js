@@ -1,6 +1,5 @@
 'use strict';
 
-const { execSync } = require('child_process');
 const fs = require('fs');
 const path = require('path');
 
@@ -70,6 +69,7 @@ if (missingLabels.length) {
   process.exit(1);
 }
 
+const { gh, ghSilent, ghRaw } = require('./lib/gh');
 const state = require('./state');
 const { route, buildPrompt } = require('./router');
 const worktree = require('./worktree');
@@ -81,18 +81,6 @@ const MAX_AGENTS = Number(process.env.MAX_CONCURRENT_AGENTS);
 const TIMEOUT_HOURS = Number(process.env.AGENT_TIMEOUT_HOURS || 8);
 const USAGE_CHECK_MS = Number(process.env.USAGE_CHECK_INTERVAL_MS || 1_800_000); // 30 min default
 const REPO = process.env.GH_REPO;
-
-// Runs a gh CLI command against the configured repo and returns parsed JSON.
-function gh(args) {
-  return JSON.parse(
-    execSync(`gh ${args} --repo ${REPO}`, { encoding: 'utf8' })
-  );
-}
-
-// Runs a gh CLI command and discards output.
-function ghSilent(cmd) {
-  execSync(`gh ${cmd} --repo ${REPO}`, { stdio: 'ignore' });
-}
 
 // Checks all agents tracked in state.json.
 // Agents that have written .agent-status (done) or exceeded the timeout are cleaned up.
@@ -113,7 +101,7 @@ function checkActiveAgents() {
     console.log(`[poller] Agent for issue #${issueNumber} finished with status: ${status}`);
 
     try {
-      ghSilent(`issue edit ${issueNumber} --remove-label agent-running`);
+      ghSilent(`issue edit ${issueNumber} --remove-label agent-running`, REPO);
     } catch {
       // The agent may have already removed this label itself.
     }
@@ -124,7 +112,8 @@ function checkActiveAgents() {
       console.log(`[poller] Rate limit recorded. New agents paused for ~${wait} minute(s).`);
       try {
         ghSilent(
-          `issue comment ${issueNumber} --body "Claude subscription rate limit reached. Poller will retry this issue automatically in ~${Math.ceil(wait / 60)}h."`
+          `issue comment ${issueNumber} --body "Claude subscription rate limit reached. Poller will retry this issue automatically in ~${Math.ceil(wait / 60)}h."`,
+          REPO
         );
       } catch { /* best-effort */ }
     }
@@ -132,7 +121,8 @@ function checkActiveAgents() {
     if (status === 'timeout') {
       try {
         ghSilent(
-          `issue comment ${issueNumber} --body "Agent timed out after ${TIMEOUT_HOURS}h. Work may be incomplete — check the worktree branch issue-${issueNumber}."`
+          `issue comment ${issueNumber} --body "Agent timed out after ${TIMEOUT_HOURS}h. Work may be incomplete — check the worktree branch issue-${issueNumber}."`,
+          REPO
         );
       } catch { /* best-effort */ }
     }
@@ -146,7 +136,7 @@ function checkActiveAgents() {
 function checkEpicCompletion() {
   let epics;
   try {
-    epics = gh('issue list --state open --label epic --label orchestrated --json number,title');
+    epics = gh('issue list --state open --label epic --label orchestrated --json number,title', REPO);
   } catch (err) {
     console.error('[poller] Failed to list orchestrated epics:', err.message);
     return;
@@ -157,9 +147,8 @@ function checkEpicCompletion() {
   for (const epic of epics) {
     try {
       const result = JSON.parse(
-        execSync(
-          `gh api graphql -f query='{ repository(owner: "${owner}", name: "${repoName}") { issue(number: ${epic.number}) { subIssues(first: 100) { nodes { state } } } } }'`,
-          { encoding: 'utf8' }
+        ghRaw(
+          `api graphql -f query='{ repository(owner: "${owner}", name: "${repoName}") { issue(number: ${epic.number}) { subIssues(first: 100) { nodes { state } } } } }'`
         )
       );
       const subIssues = result.data.repository.issue.subIssues.nodes;
@@ -167,7 +156,8 @@ function checkEpicCompletion() {
       if (subIssues.length > 0 && subIssues.every(i => i.state === 'CLOSED')) {
         console.log(`[poller] All sub-issues for epic #${epic.number} closed — closing epic.`);
         ghSilent(
-          `issue close ${epic.number} --comment "All sub-tasks completed. Closing epic."`
+          `issue close ${epic.number} --comment "All sub-tasks completed. Closing epic."`,
+          REPO
         );
       }
     } catch (err) {
@@ -178,10 +168,12 @@ function checkEpicCompletion() {
 
 // Checks open issues labelled 'blocked' to see if all their GitHub-native blockers
 // have been closed. When blocked_by reaches zero, the 'blocked' label is removed.
+// Fallback: if the addBlockedBy mutation failed (total_blocked_by === 0), parse the
+// orchestrator's "blocked by #N" comment and check the referenced issue's state directly.
 function checkBlockedIssues() {
   let blocked;
   try {
-    blocked = gh('issue list --state open --label blocked --json number');
+    blocked = gh('issue list --state open --label blocked --json number,comments', REPO);
   } catch (err) {
     console.error('[poller] Failed to list blocked issues:', err.message);
     return;
@@ -190,14 +182,40 @@ function checkBlockedIssues() {
   for (const issue of blocked) {
     try {
       const details = JSON.parse(
-        execSync(`gh api repos/${REPO}/issues/${issue.number}`, { encoding: 'utf8' })
+        ghRaw(`api repos/${REPO}/issues/${issue.number}`)
       );
       const deps = details.issue_dependencies_summary;
-      // Skip issues with no GitHub blocking relationships — blocked for other reasons.
-      if (!deps || deps.total_blocked_by === 0) continue;
-      if (deps.blocked_by === 0) {
-        console.log(`[poller] All blockers resolved for issue #${issue.number} — removing 'blocked' label.`);
-        ghSilent(`issue edit ${issue.number} --remove-label blocked`);
+
+      if (deps && deps.total_blocked_by > 0) {
+        // GitHub-native blocking relationship exists — use it.
+        if (deps.blocked_by === 0) {
+          console.log(`[poller] All blockers resolved for issue #${issue.number} — removing 'blocked' label.`);
+          ghSilent(`issue edit ${issue.number} --remove-label blocked`, REPO);
+        }
+        continue;
+      }
+
+      // Fallback: addBlockedBy mutation may have failed. Parse the orchestrator comment
+      // for "blocked by #N" references and check those issues directly.
+      const comments = issue.comments || [];
+      const blockerComment = comments.find(c =>
+        c.body && c.body.includes('Orchestrator Agent') && /blocked by #\d+/.test(c.body)
+      );
+      if (!blockerComment) continue;
+
+      const blockerNumbers = [...blockerComment.body.matchAll(/blocked by #(\d+)/g)].map(m => m[1]);
+      const allClosed = blockerNumbers.length > 0 && blockerNumbers.every(n => {
+        try {
+          const ref = JSON.parse(ghRaw(`api repos/${REPO}/issues/${n}`));
+          return ref.state === 'closed';
+        } catch {
+          return false;
+        }
+      });
+
+      if (allClosed) {
+        console.log(`[poller] All comment-tracked blockers resolved for issue #${issue.number} — removing 'blocked' label.`);
+        ghSilent(`issue edit ${issue.number} --remove-label blocked`, REPO);
       }
     } catch (err) {
       console.error(`[poller] Error checking blocked status for issue #${issue.number}:`, err.message);
@@ -231,7 +249,7 @@ function cleanOrphanedWorktrees() {
 
     try {
       const issue = JSON.parse(
-        execSync(`gh api repos/${REPO}/issues/${issueNumber}`, { encoding: 'utf8' })
+        ghRaw(`api repos/${REPO}/issues/${issueNumber}`)
       );
       if (issue.state === 'closed') {
         console.log(`[poller] Removing orphaned worktree for closed issue #${issueNumber}`);
@@ -249,7 +267,7 @@ function cleanOrphanedWorktrees() {
 function checkQuestionEpics() {
   let questionEpics;
   try {
-    questionEpics = gh('issue list --state open --label epic --label question --json number,comments');
+    questionEpics = gh('issue list --state open --label epic --label question --json number,comments', REPO);
   } catch (err) {
     console.error('[poller] Failed to list question epics:', err.message);
     return;
@@ -270,7 +288,7 @@ function checkQuestionEpics() {
       // New comment(s) detected — remove question label to re-trigger orchestrator.
       console.log(`[poller] New comment on epic #${issue.number} — re-triggering orchestrator for plan revision.`);
       try {
-        ghSilent(`issue edit ${issue.number} --remove-label question`);
+        ghSilent(`issue edit ${issue.number} --remove-label question`, REPO);
         state.removeQuestionEpic(issue.number);
       } catch (err) {
         console.error(`[poller] Failed to remove question label from epic #${issue.number}:`, err.message);
@@ -282,11 +300,16 @@ function checkQuestionEpics() {
 // Fetches open issues that are not currently locked (agent-running, blocked, question).
 function fetchEligibleIssues() {
   try {
-    const issues = gh('issue list --state open --json number,title,labels');
-    return issues.filter(i => {
-      const names = i.labels.map(l => l.name);
-      return !names.includes('agent-running') && !names.includes('blocked') && !names.includes('question');
-    });
+    const issues = gh('issue list --state open --json number,title,labels', REPO);
+    return issues
+      .filter(i => {
+        const names = i.labels.map(l => l.name);
+        return !names.includes('agent-running')
+          && !names.includes('blocked')
+          && !names.includes('question')
+          && !names.includes('orchestrated'); // epics are monitored by checkEpicCompletion once orchestrated
+      })
+      .sort((a, b) => a.number - b.number);
   } catch (err) {
     console.error('[poller] Failed to fetch issues:', err.message);
     return [];
@@ -294,12 +317,13 @@ function fetchEligibleIssues() {
 }
 
 // Spawns an agent for a single issue: creates worktree, writes prompt, opens terminal.
+// Returns true if a slot was consumed, false if the issue was skipped.
 function spawnAgent(issue) {
   const labelNames = issue.labels.map(l => l.name);
   const role = route(labelNames);
   if (!role) {
     console.log(`[poller] Issue #${issue.number} has no matching route — skipping.`);
-    return;
+    return false;
   }
 
   console.log(`[poller] Spawning ${role} agent for issue #${issue.number}: "${issue.title}"`);
@@ -307,10 +331,10 @@ function spawnAgent(issue) {
   // Fetch full issue details including comments for the prompt.
   let fullIssue;
   try {
-    fullIssue = gh(`issue view ${issue.number} --json number,title,body,labels,comments`);
+    fullIssue = gh(`issue view ${issue.number} --json number,title,body,labels,comments`, REPO);
   } catch (err) {
     console.error(`[poller] Could not fetch details for issue #${issue.number}: ${err.message}`);
-    return;
+    return false;
   }
 
   let worktreePath;
@@ -318,18 +342,19 @@ function spawnAgent(issue) {
     worktreePath = worktree.create(issue.number);
   } catch (err) {
     console.error(`[poller] Could not create worktree for issue #${issue.number}: ${err.message}`);
-    return;
+    return false;
   }
 
   const prompt = buildPrompt(role, fullIssue);
   worktree.writeFiles(worktreePath, { prompt, role, issueNumber: issue.number });
 
   // Mark the issue so the next poll cycle does not double-spawn.
-  ghSilent(`issue edit ${issue.number} --add-label agent-running`);
+  ghSilent(`issue edit ${issue.number} --add-label agent-running`, REPO);
   state.addAgent(issue.number, { role, worktree: worktreePath });
 
   const runScript = path.join(worktreePath, 'run.sh');
   openWindow(`[${role}] issue #${issue.number}`, runScript);
+  return true;
 }
 
 // One polling cycle.
@@ -371,15 +396,52 @@ function poll() {
   const issues = fetchEligibleIssues();
   console.log(`[poller] ${issues.length} eligible issue(s) found. ${available} slot(s) available.`);
 
-  issues.slice(0, available).forEach(spawnAgent);
+  let spawned = 0;
+  for (const issue of issues) {
+    if (spawned >= available) break;
+    if (spawnAgent(issue)) spawned++;
+  }
 }
 
 console.log(`[poller] Starting — repo: ${REPO}, interval: ${POLL_MS}ms, max agents: ${MAX_AGENTS}`);
+console.log(`[poller] Press Enter to trigger an immediate poll cycle.`);
+
+// Guard to prevent overlapping poll cycles triggered by both the interval and keystrokes.
+let polling = false;
+
+function safePoll() {
+  if (polling) {
+    console.log('[poller] Poll already running — skipping.');
+    return;
+  }
+  polling = true;
+  try {
+    poll();
+  } finally {
+    polling = false;
+  }
+}
+
+// Allow the user to force an immediate poll by pressing Enter.
+// Only active when stdin is a TTY (i.e. not when running headless/piped).
+if (process.stdin.isTTY) {
+  process.stdin.setRawMode(false);
+  process.stdin.resume();
+  process.stdin.setEncoding('utf8');
+  process.stdin.on('data', (key) => {
+    // Ctrl+C should still exit cleanly.
+    if (key === '\u0003') process.exit(0);
+    if (key === '\r' || key === '\n') {
+      console.log('[poller] Manual poll triggered.');
+      safePoll();
+    }
+  });
+}
 
 // Trigger an initial usage check and schedule periodic ones.
 usage.triggerUsageCheck(() => {
   setInterval(usage.triggerUsageCheck, USAGE_CHECK_MS);
 
-  poll();
-  setInterval(poll, POLL_MS);
+  safePoll();
+  setInterval(safePoll, POLL_MS);
 });
